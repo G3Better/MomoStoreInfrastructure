@@ -1,0 +1,20 @@
+dockerConfigSecret:
+  create: true
+  name: docker-config-secret
+  dockerconfigjson: qwerty
+
+environment: dev
+global:
+  monitoring:
+    prometheus:
+      enable: true
+      url: std-int-011-07.prometheus.momo-store.cloud
+    grafana:
+      enable: true
+      url: std-int-011-07.grafana.momo-store.cloud
+    alertmanager:
+      enable: false
+      url: std-int-011-07.alertmanager.momo-store.cloud
+    loki:
+      enable: true
+      url: std-int-011-07.loki.momo-store.cloud                   

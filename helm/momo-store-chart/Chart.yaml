@@ -1,0 +1,26 @@
+---
+apiVersion: v2
+type: application
+name: momo-store
+description: Momo Store Helm Chart
+
+version: 1.0.1
+appVersion: "latest"
+
+dependencies:
+  - name: backend
+    version: 1.0.1
+  - name: frontend
+    version: 1.0.1
+  - name: prometheus
+    version: 1.0.0
+    condition: global.monitoring.prometheus.enable
+  - name: grafana
+    version: 1.0.0
+    condition: global.monitoring.grafana.enable
+  - name: alertmanager
+    version: 1.0.0
+    condition: global.monitoring.alertmanager.enable
+  - name: loki
+    version: 1.0.0
+    condition: global.monitoring.loki.enable              

@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend
+  annotations:
+    cert-manager.io/cluster-issuer: "http01-clusterissuer"
+spec:
+  ingressClassName: "nginx"
+  tls:
+    - hosts:
+        - "std-int-011-07.momo-store.cloud"
+      secretName: frontend-tls-secret
+  rules:
+    - host: "std-int-011-07.momo-store.cloud"
+      http:
+        paths:
+          - path: /momo-store
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 8080

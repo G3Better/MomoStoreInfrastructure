@@ -1,0 +1,11 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: alertmanager
+data:
+  alertmanager.yml: |-
+{{ required "Missing files/alertmanager.yaml in chart" (.Files.Get "files/alertmanager.yaml") | nindent 4 }}

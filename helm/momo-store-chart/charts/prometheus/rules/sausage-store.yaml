@@ -1,0 +1,82 @@
+groups:
+  - name: backend-and-http-alerts
+    rules:
+      # 1) Backend недоступен: нет таргетов в SD ИЛИ все таргеты down
+      - alert: BackendUnavailable
+        expr: |
+          (
+            max by (app) (up{app="backend"}) == 0
+          )
+          or
+          (
+            label_replace(
+              absent(up{app="backend"}),
+              "app", "backend",
+              "app", ".*"
+            )
+          )
+        for: 1m
+        labels:
+          severity: critical
+          app: backend
+        annotations:
+          summary: "Инфраструктура std-int-011-07. Backend недоступен"
+          description: "Prometheus не видит живых таргетов backend: либо все up=0, либо таргеты исчезли из discovery (pod выключен/удалён)."
+          value: "{{ $value }}"
+
+      # 2) HTTP 500
+      - alert: BackendHttp500Errors
+        expr: |
+          sum by (instance) (
+            increase(http_server_requests_seconds_count{app="backend", status="500"}[2m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: critical
+          app: backend
+        annotations:
+          summary: "Инфраструктура std-int-011-07. HTTP 500 на backend"
+          description: "За 2 минуты обнаружены ответы 500 на backend (instance={{ $labels.instance }})."
+          value: "{{ $value }}"
+
+      # 3) p95 latency POST /api/orders (2xx) > 100ms за 5 минут
+      - alert: OrdersPostLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (instance, le) (
+              rate(http_server_requests_seconds_bucket{
+                app="backend",
+                method="POST",
+                uri="/api/orders",
+                status=~"2.."
+              }[5m])
+            )
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          app: backend
+        annotations:
+          summary: "Инфраструктура std-int-011-07. Высокая задержка p95 для POST /api/orders"
+          description: "p95 успешных POST /api/orders выше 100ms в течение 5 минут (instance={{ $labels.instance }})."
+          value: "{{ $value }}"
+
+      # 4) Ошибки на /actuator/prometheus (не 2xx) за 2 минуты
+      - alert: ActuatorPrometheusErrors
+        expr: |
+          sum by (instance) (
+            increase(http_server_requests_seconds_count{
+              app="backend",
+              uri="/actuator/prometheus",
+              status!~"2.."
+            }[2m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: critical
+          app: backend
+        annotations:
+          summary: "Инфраструктура std-int-011-07. Ошибки на /actuator/prometheus"
+          description: "За 2 минуты были ответы не 2xx на /actuator/prometheus (instance={{ $labels.instance }})."
+          value: "{{ $value }}"

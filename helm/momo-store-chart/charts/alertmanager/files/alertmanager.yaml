@@ -1,0 +1,37 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "app", "severity"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 2h
+  receiver: "telegram"
+
+receivers:
+  - name: "telegram"
+    telegram_configs:
+      - bot_token: ${TELEGRAM_BOT_TOKEN}
+        chat_id: ${TELEGRAM_CHAT_ID}
+        parse_mode: "HTML"
+        send_resolved: true
+        message: |
+          <b>{{ .Status | toUpper }}</b> — <b>{{ .CommonLabels.alertname }}</b>
+          <b>App:</b> {{ .CommonLabels.app }}   <b>Severity:</b> {{ .CommonLabels.severity }}
+          {{- if .CommonAnnotations.summary }}
+          <b>Summary:</b> {{ .CommonAnnotations.summary }}
+          {{- end }}
+
+          {{- if gt (len .Alerts) 1 }}
+          <b>Affected:</b> {{ len .Alerts }} targets
+          {{- else }}
+          <b>Affected:</b> 1 target
+          {{- end }}
+
+          {{- range .Alerts }}
+          • {{- if .Labels.instance }} <b>{{ .Labels.instance }}</b>{{- else }} <b>(no instance)</b>{{- end }}
+            {{- if .Annotations.description }} — {{ .Annotations.description }}{{- end }}
+            {{- if .Annotations.value }} <i>(value={{ .Annotations.value }})</i>{{- end }}
+          {{- end }}
+
+          <b>StartsAt:</b> {{ (index .Alerts 0).StartsAt }}

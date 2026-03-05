@@ -1,0 +1,114 @@
+stages:
+  - lint
+  - package
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^(release|hotfix)\//'
+      when: always
+    - when: never
+
+.helm_release_hotfix_rules:
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^(release|hotfix)\//'
+      when: on_success
+    - when: never
+
+helm_lint:
+  stage: lint
+  image:
+    name: $HELM_IMAGE
+    entrypoint: [""]
+  extends: .helm_release_hotfix_rules
+  script: |
+    set -eu
+    apk add --no-cache bash
+    helm lint "$CHART_DIR"
+
+package_helm_chart:
+  stage: package
+  image:
+    name: alpine/helm:3.20.0
+    entrypoint: [""]
+  extends: .helm_release_hotfix_rules
+  needs:
+    - job: helm_lint
+  script: |
+    set -eu
+    set -o pipefail
+    apk add --no-cache curl bash
+
+    case "$CI_COMMIT_BRANCH" in
+      release/*) CHART_VERSION="${CI_COMMIT_BRANCH#release/}" ;;
+      hotfix/*)  CHART_VERSION="${CI_COMMIT_BRANCH#hotfix/}" ;;
+      *) echo "Unsupported branch: $CI_COMMIT_BRANCH" >&2; exit 1 ;;
+    esac
+    echo "CHART_VERSION=$CHART_VERSION" | tee build.env
+
+    sed -i -E "s/^version:.*/version: ${CHART_VERSION}/" "${CHART_DIR}/Chart.yaml"
+
+    helm dependency update "${CHART_DIR}"
+    helm lint "${CHART_DIR}"
+
+    mkdir -p dist
+    helm package "${CHART_DIR}" --destination dist
+
+    CHART_PACKAGE="dist/${CHART_NAME}-${CHART_VERSION}.tgz"
+    test -f "$CHART_PACKAGE"
+    echo "CHART_PACKAGE=$CHART_PACKAGE" >> build.env
+
+    curl --fail --show-error --silent \
+      -u "${NEXUS_USER}:${NEXUS_PASSWORD}" \
+      --upload-file "${CHART_PACKAGE}" \
+      "${NEXUS_REPO_HELM_UPLOAD_URL}$(basename "${CHART_PACKAGE}")"
+
+  artifacts:
+    reports:
+      dotenv: build.env
+
+deploy_kubernetes:
+  stage: deploy
+  image:
+    name: alpine/helm:3.20.0
+    entrypoint: [""]
+  extends: .helm_release_hotfix_rules
+  needs:
+    - job: package_helm_chart
+      artifacts: true
+  script: |
+    set -eu
+    set -o pipefail
+    apk add --no-cache bash curl ca-certificates
+
+    # install kubectl
+    KUBECTL_VERSION="$(curl -sSL https://dl.k8s.io/release/stable.txt)"
+    curl -sSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+    chmod +x /usr/local/bin/kubectl
+    kubectl version --client --output=yaml
+
+    curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
+    export PATH="/root/yandex-cloud/bin:$PATH"
+    yc --version
+    echo "$SA_KEY_B64" | base64 -d > ./sa-key.json
+    yc config set service-account-key sa-key.json
+    yc managed-kubernetes cluster get-credentials --id $cluster_id --external
+
+    kubectl -n momo-store create secret generic alertmanager-telegram \
+    --from-literal=bot_token="$TELEGRAM_BOT_TOKEN" \
+    --from-literal=chat_id="$TELEGRAM_CHAT_ID" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+    helm repo add "${NEXUS_REPO_HELM}" "${NEXUS_REPO_HELM_URL}" \
+      --username "${NEXUS_USER}" --password "${NEXUS_PASSWORD}"
+    helm repo update
+
+    helm upgrade --install "${CHART_NAME}" "${NEXUS_REPO_HELM}/${CHART_NAME}" \
+      --set dockerConfigSecret.dockerconfigjson=$DOCKERCONFIGJSON \
+      --version "${CHART_VERSION}" \
+      --set environment=test \
+      --atomic --timeout 5m --namespace=momo-store
+
+  after_script:
+    - rm -f ./sa-key.json
+    - rm -f /usr/local/bin/kubectl

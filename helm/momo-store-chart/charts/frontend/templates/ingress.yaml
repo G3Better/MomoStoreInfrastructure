@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "momo-store.frontend.fullname" . }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.frontend.ingress.clusterIssuer | quote }}
+spec:
+  ingressClassName: {{ .Values.frontend.ingress.className | quote }}
+  tls:
+    - hosts:
+        - {{ .Values.frontend.ingress.host | quote }}
+      secretName: {{ .Values.frontend.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.frontend.ingress.host | quote }}
+      http:
+        paths:
+          - path: {{ .Values.frontend.ingress.path | default "/momo-store" | quote }}
+            pathType: {{ .Values.frontend.ingress.pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ include "momo-store.frontend.fullname" . }}
+                port:
+                  number: {{ .Values.frontend.service.port }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "momo-store.frontend.fullname" . }}
+                port:
+                  number: {{ .Values.frontend.service.port }}

@@ -1,0 +1,49 @@
+frontend:
+  name: frontend
+  configName: frontend-config
+  selectorApp: frontend
+
+  replicaCount: 1
+  revisionHistoryLimit: 12
+
+  image:
+    repository: gitlab.praktikum-services.ru:5050/std-int-011-07/momostorecode/momo-store-frontend
+    tag: latest
+    pullPolicy: Always
+
+  imagePullSecrets:
+    - name: docker-config-secret
+
+  resources:
+    requests:
+      memory: "64Mi"
+      cpu: "100m"
+    limits:
+      memory: "128Mi"
+      cpu: "200m"
+
+  service:
+    type: ClusterIP
+    port: 8080
+
+  probes:
+    readiness:
+      path: /health
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    liveness:
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 20
+
+  nginx:
+    basePath: /momo-store/
+    backendUpstream: http://backend:8081
+
+  ingress:
+    clusterIssuer: http01-clusterissuer
+    className: nginx
+    host: std-int-011-07.momo-store.cloud
+    tlsSecretName: frontend-tls-secret
+    path: /momo-store
+    pathType: Prefix

@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+type: application
+name: backend
+description: Momo Store Backend Helm Chart
+
+version: 1.0.1

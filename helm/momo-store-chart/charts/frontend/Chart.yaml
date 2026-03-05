@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+type: application
+name: frontend
+description: Sausage Store Frontend Helm Chart
+
+version: 1.0.1
